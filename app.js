@@ -1,192 +1,350 @@
-/* ─── ANTÔNIA FIT — app.js ───────────────────────────── */
+/* ─── ANTÔNIA FIT — app.js v2 ───────────────────────────
+   - Chave da IA fica no Cloudflare Worker (nunca exposta)
+   - Fallback silencioso para treinos pré-salvos
+   - Antônia não sabe de nada, só usa 💜
+─────────────────────────────────────────────────────────── */
 
-// ─── STATE ───────────────────────────────────────────────
-const STORAGE_KEY = 'antoniafit_v1';
-let state = {
-  profile: null,       // form data do setup
-  workout: null,       // plano gerado pela IA (objeto JSON)
-  rawSummary: '',      // texto de análise da IA
-  history: [],         // [ { date, objective, dias, ... } ] — evoluções
-  createdAt: null,
+// ══ CONFIGURAÇÃO — só você mexe aqui ══════════════════════
+const CONFIG = {
+  // Depois de criar o Worker, cole a URL aqui:
+  WORKER_URL: 'https://antonia-fit.SEU-USUARIO.workers.dev',
+
+  // Mensagem neutra mostrada à Antônia quando a IA falha
+  FALLBACK_MSG_USER: 'Seu treino foi preparado com carinho ✦',
+
+  // Nome do app no localStorage
+  STORAGE_KEY: 'antoniafit_v2',
+};
+// ══════════════════════════════════════════════════════════
+
+// ─── TREINOS PRÉ-SALVOS ───────────────────────────────────
+const FALLBACK_WORKOUTS = {
+  gluteo_3: {
+    nome_plano: "Projeto Bumbum 🍑",
+    tags: ["Glúteo", "Pernas", "3x semana"],
+    resumo: "Foco total em glúteos e pernas com progressão eficiente.",
+    dias: [
+      { dia: "Segunda-feira", titulo: "Glúteo & Posterior", secoes: [
+        { nome: "Aquecimento", exercicios: [
+          { nome: "Esteira leve ou polichinelo", series: "1x", repeticoes: "5 min", descanso: "—", musculo: "Cardio", dica: "Suba a frequência cardíaca gradualmente" },
+          { nome: "Agachamento livre sem peso", series: "2x", repeticoes: "15", descanso: "30s", musculo: "Pernas", dica: "Foco na postura, joelhos alinhados com os pés" }
+        ]},
+        { nome: "Principal", exercicios: [
+          { nome: "Agachamento com barra ou halteres", series: "4x", repeticoes: "10-12", descanso: "90s", musculo: "Glúteo / Quad", dica: "Desça até 90°, empurre o chão ao subir" },
+          { nome: "Stiff com halteres", series: "4x", repeticoes: "10-12", descanso: "90s", musculo: "Posterior / Glúteo", dica: "Empurre o quadril para trás, sinta o alongamento" },
+          { nome: "Cadeira extensora", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Quadríceps", dica: "Contrai no topo por 1 segundo" },
+          { nome: "Mesa flexora", series: "3x", repeticoes: "12-15", descanso: "60s", musculo: "Posterior", dica: "Movimento controlado, sem soltar rápido" }
+        ]},
+        { nome: "Finalização", exercicios: [
+          { nome: "Hip thrust no banco", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Glúteo", dica: "Aperte forte o glúteo no topo, segure 2s" },
+          { nome: "Abdução em pé na polia", series: "3x", repeticoes: "15 cada lado", descanso: "45s", musculo: "Glúteo médio", dica: "Mantenha o tronco estável" }
+        ]}
+      ]},
+      { dia: "Quarta-feira", titulo: "Panturrilha & Glúteo Isolado", secoes: [
+        { nome: "Aquecimento", exercicios: [
+          { nome: "Caminhada na esteira inclinada", series: "1x", repeticoes: "8 min", descanso: "—", musculo: "Cardio / Glúteo", dica: "Inclinação 8-10, passo firme" }
+        ]},
+        { nome: "Principal", exercicios: [
+          { nome: "Leg press 45°", series: "4x", repeticoes: "12-15", descanso: "90s", musculo: "Pernas completas", dica: "Pés mais altos = mais glúteo" },
+          { nome: "Afundo com halteres", series: "3x", repeticoes: "10 cada perna", descanso: "60s", musculo: "Glúteo / Quad", dica: "Joelho traseiro quase no chão" },
+          { nome: "Cadeira adutora", series: "3x", repeticoes: "15-20", descanso: "45s", musculo: "Adutores", dica: "Fecha devagar, controla a volta" },
+          { nome: "Panturrilha em pé", series: "4x", repeticoes: "15-20", descanso: "45s", musculo: "Panturrilha", dica: "Sobe na ponta, desce lentamente" }
+        ]},
+        { nome: "Finalização", exercicios: [
+          { nome: "Glúteo no cabo (kickback)", series: "3x", repeticoes: "15 cada lado", descanso: "45s", musculo: "Glúteo", dica: "Sem balançar o quadril" },
+          { nome: "Alongamento de quadril e posterior", series: "1x", repeticoes: "30s cada lado", descanso: "—", musculo: "Flexibilidade", dica: "Respire fundo e relaxe" }
+        ]}
+      ]},
+      { dia: "Sexta-feira", titulo: "Pernas Completo + Abs", secoes: [
+        { nome: "Aquecimento", exercicios: [
+          { nome: "Bicicleta ergométrica", series: "1x", repeticoes: "5 min", descanso: "—", musculo: "Cardio", dica: "Ritmo moderado para aquecer" }
+        ]},
+        { nome: "Principal", exercicios: [
+          { nome: "Agachamento sumô com halter", series: "4x", repeticoes: "12", descanso: "90s", musculo: "Glúteo / Adutores", dica: "Pés bem abertos, dedos para fora" },
+          { nome: "Hip thrust com barra ou halter", series: "4x", repeticoes: "12-15", descanso: "90s", musculo: "Glúteo", dica: "Coloque um peso no quadril para progredir" },
+          { nome: "Leg press unilateral", series: "3x", repeticoes: "12 cada perna", descanso: "60s", musculo: "Glúteo / Quad", dica: "Um pé de cada vez para equilibrar" },
+          { nome: "Stiff unilateral com halter", series: "3x", repeticoes: "12 cada lado", descanso: "60s", musculo: "Posterior / Glúteo", dica: "Equilíbrio e controle acima de tudo" }
+        ]},
+        { nome: "Abdômen", exercicios: [
+          { nome: "Prancha frontal", series: "3x", repeticoes: "30-45s", descanso: "30s", musculo: "Core", dica: "Quadril neutro, respira normalmente" },
+          { nome: "Crunch no cabo", series: "3x", repeticoes: "15", descanso: "30s", musculo: "Abdômen", dica: "Contrai o abdômen ao descer" },
+          { nome: "Elevação de pernas deitada", series: "3x", repeticoes: "12-15", descanso: "30s", musculo: "Abdômen inferior", dica: "Lombar colada no chão" }
+        ]}
+      ]}
+    ]
+  },
+
+  hipertrofia_4: {
+    nome_plano: "Força & Forma 💪",
+    tags: ["Hipertrofia", "4x semana", "Completo"],
+    resumo: "Divisão por grupos musculares para ganho de massa consistente.",
+    dias: [
+      { dia: "Segunda-feira", titulo: "Peito & Tríceps", secoes: [
+        { nome: "Aquecimento", exercicios: [
+          { nome: "Flexão de braço leve", series: "2x", repeticoes: "10", descanso: "30s", musculo: "Peito", dica: "Apenas para ativar" }
+        ]},
+        { nome: "Principal", exercicios: [
+          { nome: "Supino com halteres", series: "4x", repeticoes: "10-12", descanso: "90s", musculo: "Peito", dica: "Desça até sentir o alongamento" },
+          { nome: "Crucifixo inclinado", series: "3x", repeticoes: "12", descanso: "75s", musculo: "Peito superior", dica: "Leve arco nos cotovelos" },
+          { nome: "Cross-over na polia", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Peito", dica: "Contrai no centro do movimento" },
+          { nome: "Tríceps corda", series: "3x", repeticoes: "12-15", descanso: "60s", musculo: "Tríceps", dica: "Cotovelos fixos, abre a corda no final" },
+          { nome: "Tríceps testa com halter", series: "3x", repeticoes: "12", descanso: "60s", musculo: "Tríceps", dica: "Controla a descida lentamente" }
+        ]}
+      ]},
+      { dia: "Terça-feira", titulo: "Costas & Bíceps", secoes: [
+        { nome: "Principal", exercicios: [
+          { nome: "Puxada frontal na polia", series: "4x", repeticoes: "10-12", descanso: "90s", musculo: "Dorsais", dica: "Puxa até o queixo, cotovelos apontam pro chão" },
+          { nome: "Remada curvada com halteres", series: "4x", repeticoes: "10-12", descanso: "90s", musculo: "Costas / Bíceps", dica: "Tronco paralelo ao chão" },
+          { nome: "Remada cavalinho", series: "3x", repeticoes: "12", descanso: "75s", musculo: "Romboides", dica: "Aperta as escápulas no topo" },
+          { nome: "Rosca direta com barra", series: "3x", repeticoes: "10-12", descanso: "75s", musculo: "Bíceps", dica: "Cotovelos fixos ao corpo" },
+          { nome: "Rosca martelo", series: "3x", repeticoes: "12", descanso: "60s", musculo: "Bíceps / Braquial", dica: "Polegares apontam pro teto" }
+        ]}
+      ]},
+      { dia: "Quinta-feira", titulo: "Glúteo & Pernas", secoes: [
+        { nome: "Principal", exercicios: [
+          { nome: "Agachamento com barra", series: "4x", repeticoes: "8-10", descanso: "120s", musculo: "Quad / Glúteo", dica: "Desça a 90°, olha pra frente" },
+          { nome: "Hip thrust com barra", series: "4x", repeticoes: "12", descanso: "90s", musculo: "Glúteo", dica: "Aperta no topo por 2 segundos" },
+          { nome: "Leg press", series: "3x", repeticoes: "12-15", descanso: "90s", musculo: "Pernas completas", dica: "Não trave o joelho no topo" },
+          { nome: "Cadeira flexora", series: "3x", repeticoes: "12-15", descanso: "60s", musculo: "Posterior", dica: "Flexão completa, desce devagar" },
+          { nome: "Panturrilha no leg press", series: "4x", repeticoes: "15-20", descanso: "45s", musculo: "Panturrilha", dica: "Amplitude total do movimento" }
+        ]}
+      ]},
+      { dia: "Sábado", titulo: "Ombro & Abdômen", secoes: [
+        { nome: "Principal", exercicios: [
+          { nome: "Desenvolvimento com halteres", series: "4x", repeticoes: "10-12", descanso: "90s", musculo: "Ombro", dica: "Não trave o cotovelo no topo" },
+          { nome: "Elevação lateral", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Ombro lateral", dica: "Levanta devagar, desce mais devagar" },
+          { nome: "Face pull na polia", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Ombro posterior", dica: "Puxa até a orelha, cotovelos altos" }
+        ]},
+        { nome: "Abdômen", exercicios: [
+          { nome: "Prancha frontal", series: "3x", repeticoes: "45s", descanso: "30s", musculo: "Core", dica: "Respira normalmente durante" },
+          { nome: "Abdominal bicicleta", series: "3x", repeticoes: "20", descanso: "30s", musculo: "Abdômen", dica: "Toque o cotovelo no joelho oposto" }
+        ]}
+      ]}
+    ]
+  },
+
+  emagrecimento_3: {
+    nome_plano: "Queima Total 🔥",
+    tags: ["Emagrecimento", "3x semana", "Full Body"],
+    resumo: "Treino full body com circuitos para maximizar o gasto calórico.",
+    dias: [
+      { dia: "Segunda-feira", titulo: "Full Body A", secoes: [
+        { nome: "Aquecimento", exercicios: [
+          { nome: "Polichinelo", series: "1x", repeticoes: "2 min", descanso: "—", musculo: "Cardio", dica: "Vai acelerando o ritmo" }
+        ]},
+        { nome: "Circuito (3 voltas)", exercicios: [
+          { nome: "Agachamento com salto", series: "3x", repeticoes: "15", descanso: "20s", musculo: "Pernas / Cardio", dica: "Pousa suave com joelhos flexionados" },
+          { nome: "Flexão de braço", series: "3x", repeticoes: "10-12", descanso: "20s", musculo: "Peito / Tríceps", dica: "Pode fazer no joelho se precisar" },
+          { nome: "Remada curvada com halteres", series: "3x", repeticoes: "12", descanso: "20s", musculo: "Costas", dica: "Tronco quase paralelo ao chão" },
+          { nome: "Afundo alternado", series: "3x", repeticoes: "10 cada perna", descanso: "20s", musculo: "Glúteo / Pernas", dica: "Passada larga, joelho a 90°" },
+          { nome: "Mountain climber", series: "3x", repeticoes: "30s", descanso: "20s", musculo: "Core / Cardio", dica: "Ritmo constante, quadril baixo" }
+        ]}
+      ]},
+      { dia: "Quarta-feira", titulo: "Full Body B", secoes: [
+        { nome: "Principal", exercicios: [
+          { nome: "Stiff com halteres", series: "4x", repeticoes: "12", descanso: "60s", musculo: "Posterior / Glúteo", dica: "Empurra o quadril para trás" },
+          { nome: "Supino com halteres", series: "3x", repeticoes: "12", descanso: "60s", musculo: "Peito", dica: "Desça controlado" },
+          { nome: "Puxada frontal", series: "3x", repeticoes: "12", descanso: "60s", musculo: "Dorsais", dica: "Puxa com as costas, não os braços" },
+          { nome: "Desenvolvimento com halteres", series: "3x", repeticoes: "12", descanso: "60s", musculo: "Ombro", dica: "Sem travar o cotovelo" },
+          { nome: "Hip thrust", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Glúteo", dica: "Aperta no topo" }
+        ]},
+        { nome: "Cardio Final", exercicios: [
+          { nome: "HIIT: 20s corrida + 40s caminhada", series: "1x", repeticoes: "8 rounds", descanso: "—", musculo: "Cardio", dica: "Vai no seu máximo nos 20 segundos" }
+        ]}
+      ]},
+      { dia: "Sexta-feira", titulo: "Full Body C + Core", secoes: [
+        { nome: "Principal", exercicios: [
+          { nome: "Leg press", series: "4x", repeticoes: "15", descanso: "75s", musculo: "Pernas", dica: "Foco em amplitude total" },
+          { nome: "Polia alta (voador)", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Peito", dica: "Movimento em arco" },
+          { nome: "Remada na polia", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Costas", dica: "Puxa o cotovelo para trás" },
+          { nome: "Elevação lateral com halteres", series: "3x", repeticoes: "15", descanso: "45s", musculo: "Ombro", dica: "Levanta apenas até o ombro" }
+        ]},
+        { nome: "Core", exercicios: [
+          { nome: "Prancha com toque no ombro", series: "3x", repeticoes: "20 toques", descanso: "30s", musculo: "Core", dica: "Quadril estável" },
+          { nome: "Crunch", series: "3x", repeticoes: "20", descanso: "30s", musculo: "Abdômen", dica: "Exhala ao subir" }
+        ]}
+      ]}
+    ]
+  },
+
+  saude_3: {
+    nome_plano: "Equilíbrio & Bem-estar 🌿",
+    tags: ["Saúde", "3x semana", "Equilibrado"],
+    resumo: "Treino equilibrado focado em qualidade de vida e disposição.",
+    dias: [
+      { dia: "Segunda-feira", titulo: "Corpo Todo A", secoes: [
+        { nome: "Principal", exercicios: [
+          { nome: "Agachamento com halteres", series: "3x", repeticoes: "12-15", descanso: "75s", musculo: "Pernas", dica: "Foco na postura" },
+          { nome: "Supino com halteres", series: "3x", repeticoes: "12", descanso: "75s", musculo: "Peito", dica: "Movimento controlado" },
+          { nome: "Remada curvada", series: "3x", repeticoes: "12", descanso: "75s", musculo: "Costas", dica: "Mantém a coluna reta" },
+          { nome: "Desenvolvimento sentada", series: "3x", repeticoes: "12", descanso: "60s", musculo: "Ombro", dica: "Não arqueie as costas" },
+          { nome: "Prancha", series: "3x", repeticoes: "30s", descanso: "30s", musculo: "Core", dica: "Respira normalmente" }
+        ]}
+      ]},
+      { dia: "Quarta-feira", titulo: "Cardio & Core", secoes: [
+        { nome: "Cardio", exercicios: [
+          { nome: "Esteira ou bicicleta", series: "1x", repeticoes: "25-30 min", descanso: "—", musculo: "Cardio", dica: "Zona de conforto moderada" }
+        ]},
+        { nome: "Core", exercicios: [
+          { nome: "Prancha frontal", series: "3x", repeticoes: "30-40s", descanso: "30s", musculo: "Core", dica: "Alinha a coluna" },
+          { nome: "Bird dog", series: "3x", repeticoes: "10 cada lado", descanso: "30s", musculo: "Core / Lombar", dica: "Estende braço e perna opostos" },
+          { nome: "Pontes de glúteo", series: "3x", repeticoes: "15", descanso: "30s", musculo: "Glúteo", dica: "Aperta no topo" }
+        ]}
+      ]},
+      { dia: "Sexta-feira", titulo: "Corpo Todo B", secoes: [
+        { nome: "Principal", exercicios: [
+          { nome: "Leg press", series: "3x", repeticoes: "15", descanso: "75s", musculo: "Pernas", dica: "Amplitude confortável" },
+          { nome: "Puxada frontal", series: "3x", repeticoes: "12", descanso: "75s", musculo: "Costas", dica: "Puxar com as costas" },
+          { nome: "Voador ou polia alta", series: "3x", repeticoes: "12", descanso: "75s", musculo: "Peito", dica: "Movimento em arco amplo" },
+          { nome: "Hip thrust", series: "3x", repeticoes: "15", descanso: "60s", musculo: "Glúteo", dica: "Foca na contração" }
+        ]}
+      ]}
+    ]
+  }
 };
 
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-}
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) state = JSON.parse(raw);
-  } catch (e) { /* ignore */ }
+function selectFallback(profile) {
+  const { objetivo, dias } = profile || {};
+  const numDias = parseInt(dias) || 3;
+  const keyMap = { gluteo: 'gluteo', hipertrofia: 'hipertrofia', definicao: 'hipertrofia', emagrecimento: 'emagrecimento', condicionamento: 'emagrecimento', saude: 'saude' };
+  const base = keyMap[objetivo] || 'saude';
+  const diasKey = numDias >= 4 ? 4 : 3;
+  const workout = FALLBACK_WORKOUTS[`${base}_${diasKey}`] || FALLBACK_WORKOUTS[`${base}_3`] || FALLBACK_WORKOUTS['saude_3'];
+  return adaptDays(workout, numDias);
 }
 
-function getApiKey() {
-  return localStorage.getItem('antoniafit_apikey') || '';
+function adaptDays(workout, targetDays) {
+  const clone = JSON.parse(JSON.stringify(workout));
+  const dayNames = ['Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado','Domingo'];
+  if (targetDays <= clone.dias.length) {
+    clone.dias = clone.dias.slice(0, targetDays);
+  } else {
+    while (clone.dias.length < targetDays) {
+      const extra = JSON.parse(JSON.stringify(clone.dias[clone.dias.length % 3]));
+      clone.dias.push(extra);
+    }
+  }
+  clone.dias.forEach((d, i) => { d.dia = dayNames[i] || `Dia ${i + 1}`; });
+  return clone;
 }
+
+// ─── STATE ───────────────────────────────────────────────
+let state = { profile: null, workout: null, rawSummary: '', history: [], createdAt: null };
+
+function saveState() { try { localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(state)); } catch(e){} }
+function loadState() { try { const r = localStorage.getItem(CONFIG.STORAGE_KEY); if (r) state = JSON.parse(r); } catch(e){} }
 
 // ─── BOOT ─────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
-  if (state.workout) {
-    document.getElementById('btn-load-existing').style.display = 'block';
-  }
-  if (!getApiKey()) {
-    document.getElementById('welcome-hint').style.display = 'block';
-  }
+  if (state.workout) document.getElementById('btn-load-existing').style.display = 'block';
 });
 
-function handleStart() {
-  if (!getApiKey()) {
-    // Show API key modal before setup, with a note
-    openModal('modal-apikey');
-    // After saving, they can proceed manually
-    return;
-  }
-  goTo('screen-setup');
-}
-
 // ─── NAVIGATION ───────────────────────────────────────────
-function goTo(screenId) {
+function goTo(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  document.getElementById(screenId).classList.add('active');
+  document.getElementById(id).classList.add('active');
   window.scrollTo(0, 0);
 }
+function loadExisting() { renderWorkout(); goTo('screen-workout'); }
+function handleStart() { goTo('screen-setup'); }
 
-function loadExisting() {
-  renderWorkout();
-  goTo('screen-workout');
-}
+// ─── FORM ─────────────────────────────────────────────────
+function getVal(name) { const el = document.querySelector(`[name="${name}"]:checked`); return el ? el.value : ''; }
+function getTextVal(name) { const el = document.querySelector(`[name="${name}"]`); return el ? el.value.trim() : ''; }
 
-// ─── FORM STEPS ───────────────────────────────────────────
 function nextStep(to) {
-  if (to === 2) {
-    if (!getVal('objetivo') || !getVal('nivel')) {
-      showToast('Escolha seu objetivo e nível primeiro 💜');
-      return;
-    }
-  }
-  if (to === 3) {
-    if (!getVal('dias') || !getVal('duracao')) {
-      showToast('Informe os dias e duração do treino 💜');
-      return;
-    }
-  }
-  document.getElementById(`step-${to - 1}`).classList.remove('active');
+  if (to === 2 && (!getVal('objetivo') || !getVal('nivel'))) { showToast('Escolha seu objetivo e nível primeiro 💜'); return; }
+  if (to === 3 && (!getVal('dias') || !getVal('duracao'))) { showToast('Informe os dias e duração 💜'); return; }
+  document.getElementById(`step-${to-1}`).classList.remove('active');
   document.getElementById(`step-${to}`).classList.add('active');
-
-  // update indicator
   document.querySelectorAll('.step').forEach((el, i) => {
-    if (i < to - 1) el.classList.add('done');
-    if (i === to - 1) el.classList.add('active');
-    if (i > to - 1) { el.classList.remove('active'); el.classList.remove('done'); }
+    el.classList.toggle('done', i < to - 1);
+    el.classList.toggle('active', i === to - 1);
   });
 }
-
 function prevStep(to) {
-  document.getElementById(`step-${to + 1}`).classList.remove('active');
+  document.getElementById(`step-${to+1}`).classList.remove('active');
   document.getElementById(`step-${to}`).classList.add('active');
 }
 
-function getVal(name) {
-  const el = document.querySelector(`[name="${name}"]:checked`);
-  return el ? el.value : '';
-}
-function getTextVal(name) {
-  const el = document.querySelector(`[name="${name}"]`);
-  return el ? el.value.trim() : '';
-}
-
-// ─── GENERATE WORKOUT ─────────────────────────────────────
+// ─── GENERATE ─────────────────────────────────────────────
 async function generateWorkout() {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    showApiKeyModal();
-    showToast('Adicione sua chave de IA primeiro 🔑');
-    return;
-  }
-
   const profile = {
-    objetivo: getVal('objetivo'),
-    nivel: getVal('nivel'),
-    dias: getVal('dias'),
-    duracao: getVal('duracao'),
-    restricoes: getTextVal('restricoes'),
-    alimentacao: getVal('alimentacao'),
-    treino_anterior: getTextVal('treino_anterior') || '',
-    detalhes: getTextVal('detalhes'),
+    objetivo: getVal('objetivo'), nivel: getVal('nivel'),
+    dias: getVal('dias'), duracao: getVal('duracao'),
+    restricoes: getTextVal('restricoes'), alimentacao: getVal('alimentacao'),
+    treino_anterior: getTextVal('treino_anterior'), detalhes: getTextVal('detalhes'),
   };
-
-  if (!profile.objetivo || !profile.nivel || !profile.dias) {
-    showToast('Preencha as informações básicas primeiro 💜');
-    return;
-  }
+  if (!profile.objetivo || !profile.nivel || !profile.dias) { showToast('Preencha as informações básicas primeiro 💜'); return; }
 
   state.profile = profile;
   goTo('screen-loading');
-  setLoadingMsg('Analisando seu perfil...', 'A IA está te conhecendo melhor');
+
+  const loadingMsgs = [
+    ['Analisando seu perfil...', 'A IA está te conhecendo melhor'],
+    ['Montando seus exercícios...', 'Escolhendo os melhores pra você'],
+    ['Quase lá...', 'Finalizando seu plano personalizado'],
+  ];
+  let msgIdx = 0;
+  setLoadingMsg(...loadingMsgs[0]);
+  const msgInterval = setInterval(() => {
+    msgIdx = Math.min(msgIdx + 1, loadingMsgs.length - 1);
+    setLoadingMsg(...loadingMsgs[msgIdx]);
+  }, 2500);
 
   const isUpdate = !!(state.workout || profile.treino_anterior);
-  const prompt = buildPrompt(profile, isUpdate);
+  let workoutData = null;
+  let summaryText = '';
+  let usedFallback = false;
 
   try {
-    setTimeout(() => setLoadingMsg('Montando exercícios...', 'Escolhendo os melhores pra você'), 2000);
-    setTimeout(() => setLoadingMsg('Quase lá...', 'Finalizando seu plano personalizado'), 5000);
-
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const prompt = buildPrompt(profile, isUpdate);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 50000);
+    const response = await fetch(CONFIG.WORKER_URL, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
-        max_tokens: 4000,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-    });
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err?.error?.message || `Erro ${response.status}`);
-    }
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }] }),
+      signal: ctrl.signal,
+    }).finally(() => clearTimeout(timer));
 
     const data = await response.json();
+
+    // Worker sinalizou que deve usar fallback
+    if (data.__fallback) throw new Error('fallback');
+
     const text = data.content?.[0]?.text || '';
+    const jsonMatch = text.match(/```json\s*([\s\S]*?)```/) || text.match(/(\{[\s\S]*"dias"[\s\S]*\})/);
+    if (!jsonMatch) throw new Error('parse');
 
-    // Extract JSON from response
-    const jsonMatch = text.match(/```json\s*([\s\S]*?)```/) || text.match(/(\{[\s\S]*\})/);
-    if (!jsonMatch) throw new Error('Resposta da IA em formato inesperado.');
-
-    const workoutData = JSON.parse(jsonMatch[1]);
-
-    // Extract summary (text before the JSON block)
-    const summaryText = text.replace(/```json[\s\S]*?```/, '').replace(/\{[\s\S]*\}/, '').trim();
-
-    state.workout = workoutData;
-    state.rawSummary = summaryText || workoutData.resumo || '';
-    state.createdAt = state.createdAt || new Date().toISOString();
-
-    // Log evolution
-    state.history.push({
-      date: new Date().toISOString(),
-      objetivo: profile.objetivo,
-      versao: state.history.length + 1,
-      descricao: isUpdate
-        ? 'Treino evoluído com base no histórico anterior'
-        : 'Primeiro treino gerado',
-    });
-
-    saveState();
-    renderWorkout();
-    goTo('screen-workout');
+    workoutData = JSON.parse(jsonMatch[1]);
+    summaryText = text.replace(/```json[\s\S]*?```/, '').replace(/\{[\s\S]*\}/, '').trim();
 
   } catch (err) {
-    console.error(err);
-    goTo('screen-setup');
-    showToast('Erro: ' + (err.message || 'Tente novamente'));
+    // Fallback silencioso — Antônia não sabe de nada
+    console.warn('[AntoniaFit] Usando fallback:', err.message);
+    workoutData = selectFallback(profile);
+    summaryText = '';
+    usedFallback = true;
   }
+
+  clearInterval(msgInterval);
+
+  state.workout = workoutData;
+  state.rawSummary = summaryText;
+  state.createdAt = state.createdAt || new Date().toISOString();
+  state.history.push({
+    date: new Date().toISOString(),
+    versao: state.history.length + 1,
+    descricao: usedFallback
+      ? 'Treino preparado com base no seu perfil'
+      : (isUpdate ? 'Treino evoluído pela IA' : 'Primeiro treino gerado pela IA'),
+  });
+  saveState();
+  renderWorkout();
+  goTo('screen-workout');
+  if (usedFallback) showToast(CONFIG.FALLBACK_MSG_USER);
 }
 
 function setLoadingMsg(title, sub) {
@@ -194,95 +352,42 @@ function setLoadingMsg(title, sub) {
   document.getElementById('loading-sub').textContent = sub;
 }
 
-// ─── PROMPT BUILDER ───────────────────────────────────────
+// ─── PROMPT ───────────────────────────────────────────────
 function buildPrompt(p, isUpdate) {
-  const objetivoMap = {
-    emagrecimento: 'emagrecimento e perda de gordura',
-    hipertrofia: 'ganho de massa muscular (hipertrofia)',
-    definicao: 'definição muscular',
-    condicionamento: 'melhora do condicionamento físico e resistência',
-    saude: 'saúde geral, bem-estar e qualidade de vida',
-    gluteo: 'desenvolvimento de glúteos e pernas',
-  };
-  const nivelMap = { iniciante: 'iniciante', intermediario: 'intermediária', avancado: 'avançada' };
-  const alimentacaoMap = {
-    ruim: 'pouco organizada, não segue dieta específica',
-    media: 'mais ou menos organizada',
-    boa: 'bem organizada',
-    otima: 'ótima, possivelmente low carb ou proteica',
-  };
-
+  const objetivoMap = { emagrecimento: 'emagrecimento e perda de gordura', hipertrofia: 'ganho de massa muscular', definicao: 'definição muscular', condicionamento: 'condicionamento físico', saude: 'saúde geral e bem-estar', gluteo: 'desenvolvimento de glúteos e pernas' };
   const previousPart = p.treino_anterior
-    ? `\n\nTREINO ANTERIOR DA ANTÔNIA (evolua e melhore este):\n${p.treino_anterior}`
-    : (state.workout
-      ? `\n\nTREINO ANTERIOR (versão ${state.history.length}, evolua e melhore):\n${JSON.stringify(state.workout, null, 2)}`
-      : '');
+    ? `\n\nTREINO ANTERIOR (evolua e melhore):\n${p.treino_anterior}`
+    : (state.workout ? `\n\nTREINO ANTERIOR v${state.history.length} (evolua):\n${JSON.stringify(state.workout, null, 2)}` : '');
 
-  return `Você é uma personal trainer especializada e está criando um treino EXCLUSIVO e PERSONALIZADO para Antônia, uma mulher real com objetivos específicos.
+  return `Você é personal trainer especializada criando treino EXCLUSIVO para Antônia.
 
-PERFIL DA ANTÔNIA:
+PERFIL:
 - Objetivo: ${objetivoMap[p.objetivo] || p.objetivo}
-- Nível: ${nivelMap[p.nivel] || p.nivel}
-- Dias de treino por semana: ${p.dias}
-- Duração por treino: ${p.duracao}
-- Alimentação: ${alimentacaoMap[p.alimentacao] || 'não informada'}
-- Restrições / foco especial: ${p.restricoes || 'nenhuma'}
-- Detalhes extras: ${p.detalhes || 'nenhum'}
+- Nível: ${p.nivel}
+- Dias/semana: ${p.dias}
+- Duração: ${p.duracao}
+- Alimentação: ${p.alimentacao || 'não informada'}
+- Restrições/foco: ${p.restricoes || 'nenhum'}
+- Detalhes: ${p.detalhes || 'nenhum'}
 ${previousPart}
 
-${isUpdate && previousPart ? 'IMPORTANTE: Este é um UPDATE do treino anterior. Evolua os exercícios, aumente progressivamente a intensidade, variedade e eficácia com base no histórico.' : ''}
+${isUpdate ? 'EVOLUA o treino anterior: aumente progressão, varie exercícios, melhore eficácia.' : ''}
 
-INSTRUÇÕES:
-1. Escreva primeiro 2-3 parágrafos de análise personalizada para a Antônia (fale diretamente com ela, use "você", seja acolhedora e motivadora)
-2. Depois retorne o JSON completo do plano de treino
+RESPOSTA:
+1. Escreva 2-3 parágrafos direto pra Antônia (use "você", seja acolhedora e motivadora, mencione detalhes do perfil dela)
+2. Depois o JSON completo:
 
-O JSON deve seguir EXATAMENTE este formato:
 \`\`\`json
-{
-  "nome_plano": "Nome criativo do plano",
-  "tags": ["Tag1", "Tag2", "Tag3"],
-  "resumo": "Resumo breve do plano",
-  "dias": [
-    {
-      "dia": "Segunda-feira",
-      "titulo": "Nome do dia (ex: Pernas & Glúteo)",
-      "secoes": [
-        {
-          "nome": "Aquecimento",
-          "exercicios": [
-            {
-              "nome": "Nome do exercício",
-              "series": "3x",
-              "repeticoes": "12-15",
-              "descanso": "60s",
-              "musculo": "Músculo alvo",
-              "dica": "Dica de execução personalizada"
-            }
-          ]
-        },
-        {
-          "nome": "Principal",
-          "exercicios": []
-        },
-        {
-          "nome": "Finalização",
-          "exercicios": []
-        }
-      ]
-    }
-  ]
-}
+{"nome_plano":"...","tags":["..."],"resumo":"...","dias":[{"dia":"...","titulo":"...","secoes":[{"nome":"Aquecimento","exercicios":[{"nome":"...","series":"...","repeticoes":"...","descanso":"...","musculo":"...","dica":"..."}]}]}]}
 \`\`\`
 
-Crie ${p.dias} dias de treino. Seja específica, motivadora, e faça a Antônia sentir que esse treino foi feito especialmente para ela.`;
+Crie exatamente ${p.dias} dias de treino.`;
 }
 
-// ─── RENDER WORKOUT ───────────────────────────────────────
+// ─── RENDER ───────────────────────────────────────────────
 function renderWorkout() {
   const w = state.workout;
   if (!w) return;
-
-  // Hero
   document.getElementById('hero-plan-name').textContent = w.nome_plano || 'Meu Plano';
   const tagsEl = document.getElementById('hero-tags');
   tagsEl.innerHTML = '';
@@ -293,299 +398,180 @@ function renderWorkout() {
     tagsEl.appendChild(span);
   });
 
-  // AI Summary
   const summaryEl = document.getElementById('ai-summary-text');
   if (state.rawSummary) {
-    summaryEl.innerHTML = state.rawSummary
-      .split('\n\n')
-      .filter(Boolean)
-      .map(p => `<p>${p.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</p>`)
-      .join('');
+    summaryEl.innerHTML = state.rawSummary.split('\n\n').filter(Boolean)
+      .map(p => `<p>${p.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</p>`).join('');
   } else {
-    summaryEl.innerHTML = `<p>${w.resumo || ''}</p>`;
+    summaryEl.innerHTML = `<p>${w.resumo || 'Seu treino foi preparado com base no seu perfil. Foco total nos seus objetivos!'}</p>`;
   }
 
-  // Day tabs
   const dayTabsEl = document.getElementById('day-tabs');
   dayTabsEl.innerHTML = '';
   (w.dias || []).forEach((dia, i) => {
     const btn = document.createElement('button');
     btn.className = 'day-btn' + (i === 0 ? ' active' : '');
-    btn.textContent = dia.dia.split('-')[0].trim() || `Dia ${i + 1}`;
+    btn.textContent = dia.dia.split('-')[0].trim();
     btn.onclick = () => selectDay(i);
     dayTabsEl.appendChild(btn);
   });
-
   renderDay(0);
 
-  // Progress
-  const semanas = state.createdAt
-    ? Math.max(1, Math.floor((Date.now() - new Date(state.createdAt)) / (1000 * 60 * 60 * 24 * 7)))
-    : 0;
+  const semanas = state.createdAt ? Math.max(1, Math.floor((Date.now() - new Date(state.createdAt)) / 604800000)) : 0;
   document.getElementById('stat-semanas').textContent = semanas;
   document.getElementById('stat-geracoes').textContent = state.history.length || 1;
 
   const logEl = document.getElementById('log-entries');
   logEl.innerHTML = '';
-  (state.history || []).slice().reverse().forEach(entry => {
+  [...(state.history || [])].reverse().forEach(e => {
     const div = document.createElement('div');
     div.className = 'log-entry';
-    div.innerHTML = `<div class="log-entry-date">Versão ${entry.versao} · ${formatDate(entry.date)}</div><div class="log-entry-desc">${entry.descricao}</div>`;
+    div.innerHTML = `<div class="log-entry-date">Versão ${e.versao} · ${formatDate(e.date)}</div><div class="log-entry-desc">${e.descricao}</div>`;
     logEl.appendChild(div);
   });
 }
 
 function selectDay(index) {
-  document.querySelectorAll('.day-btn').forEach((b, i) => {
-    b.classList.toggle('active', i === index);
-  });
+  document.querySelectorAll('.day-btn').forEach((b, i) => b.classList.toggle('active', i === index));
   renderDay(index);
 }
 
 function renderDay(index) {
-  const w = state.workout;
-  if (!w || !w.dias || !w.dias[index]) return;
-
-  const dia = w.dias[index];
+  const dia = state.workout?.dias?.[index];
+  if (!dia) return;
   const container = document.getElementById('exercises-container');
   container.innerHTML = '';
-
   const h = document.createElement('h3');
-  h.style.cssText = 'font-family:var(--font-head);font-size:1.1rem;margin-bottom:0.75rem;';
+  h.style.cssText = 'font-family:var(--font-head);font-size:1.1rem;margin-bottom:.75rem;';
   h.textContent = dia.titulo || dia.dia;
   container.appendChild(h);
-
   (dia.secoes || []).forEach(secao => {
-    if (secao.exercicios && secao.exercicios.length > 0) {
-      const label = document.createElement('div');
-      label.className = 'section-label';
-      label.textContent = secao.nome;
-      container.appendChild(label);
-
-      secao.exercicios.forEach(ex => {
-        const card = document.createElement('div');
-        card.className = 'exercise-card';
-        card.innerHTML = `
-          <div class="ex-header">
-            <span class="ex-name">${ex.nome}</span>
-            <span class="ex-muscle">${ex.musculo || ''}</span>
-          </div>
-          <div class="ex-sets">${ex.series} × ${ex.repeticoes} · descanso: ${ex.descanso}</div>
-          ${ex.dica ? `<div class="ex-tip">💡 ${ex.dica}</div>` : ''}
-        `;
-        container.appendChild(card);
-      });
-    }
+    if (!secao.exercicios?.length) return;
+    const label = document.createElement('div');
+    label.className = 'section-label';
+    label.textContent = secao.nome;
+    container.appendChild(label);
+    secao.exercicios.forEach(ex => {
+      const card = document.createElement('div');
+      card.className = 'exercise-card';
+      card.innerHTML = `<div class="ex-header"><span class="ex-name">${ex.nome}</span><span class="ex-muscle">${ex.musculo||''}</span></div><div class="ex-sets">${ex.series} × ${ex.repeticoes} · descanso: ${ex.descanso}</div>${ex.dica ? `<div class="ex-tip">💡 ${ex.dica}</div>` : ''}`;
+      container.appendChild(card);
+    });
   });
 }
 
-// ─── START NEW GENERATION ─────────────────────────────────
+// ─── NEW GENERATION ───────────────────────────────────────
 function startNewGeneration() {
-  // Pre-fill form with existing profile
   if (state.profile) {
     const p = state.profile;
-    // Check radio buttons
-    const checkRadio = (name, value) => {
-      const el = document.querySelector(`[name="${name}"][value="${value}"]`);
-      if (el) el.checked = true;
-    };
-    checkRadio('objetivo', p.objetivo);
-    checkRadio('nivel', p.nivel);
-    checkRadio('dias', p.dias);
-    checkRadio('duracao', p.duracao);
-    checkRadio('alimentacao', p.alimentacao);
-
-    const setTextarea = (name, value) => {
-      const el = document.querySelector(`[name="${name}"]`);
-      if (el) el.value = value || '';
-    };
-    setTextarea('restricoes', p.restricoes);
-    setTextarea('detalhes', p.detalhes);
-    // Clear treino_anterior — will be auto-filled from state
-    setTextarea('treino_anterior', '');
+    const checkRadio = (name, value) => { const el = document.querySelector(`[name="${name}"][value="${value}"]`); if (el) el.checked = true; };
+    ['objetivo','nivel','dias','duracao','alimentacao'].forEach(k => checkRadio(k, p[k]));
+    ['restricoes','detalhes'].forEach(k => { const el = document.querySelector(`[name="${k}"]`); if (el) el.value = p[k] || ''; });
+    const ant = document.querySelector('[name="treino_anterior"]');
+    if (ant) ant.value = '';
   }
-
-  // Reset to step 1
-  document.querySelectorAll('.form-step').forEach((s, i) => {
-    s.classList.toggle('active', i === 0);
-  });
-  document.querySelectorAll('.step').forEach((s, i) => {
-    s.classList.toggle('active', i === 0);
-    s.classList.remove('done');
-  });
-
+  document.querySelectorAll('.form-step').forEach((s,i) => s.classList.toggle('active', i===0));
+  document.querySelectorAll('.step').forEach((s,i) => { s.classList.toggle('active', i===0); s.classList.remove('done'); });
   goTo('screen-setup');
 }
 
-// ─── PDF GENERATION ───────────────────────────────────────
+// ─── PDF ──────────────────────────────────────────────────
 async function generatePDF() {
   const w = state.workout;
   if (!w) { showToast('Nenhum treino para exportar'); return; }
-
   showToast('Gerando PDF... 📄');
-
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-
+  let y = 15;
   const margin = 15;
-  const pageW = 210;
-  const contentW = pageW - margin * 2;
-  let y = margin;
+  const contentW = 180;
+  const drawBg = () => { doc.setFillColor(15,13,20); doc.rect(0,0,210,297,'F'); };
+  drawBg();
 
-  const addText = (text, size, style, color) => {
-    doc.setFontSize(size);
-    doc.setFont('helvetica', style || 'normal');
-    doc.setTextColor(...(color || [240, 234, 248]));
-  };
+  // Header gradient block
+  doc.setFillColor(37,32,54);
+  doc.rect(0,0,210,42,'F');
+  doc.setFontSize(20); doc.setFont('helvetica','bold'); doc.setTextColor(180,126,255);
+  doc.text('✦ Antônia Fit', margin, y+10);
+  doc.setFontSize(12); doc.setFont('helvetica','normal'); doc.setTextColor(240,234,248);
+  doc.text(w.nome_plano||'Meu Treino', margin, y+20);
+  doc.setFontSize(8); doc.setTextColor(107,96,128);
+  doc.text(`Gerado em ${formatDate(new Date().toISOString())} · Exclusivo para a Antônia`, margin, y+30);
+  y = 52;
 
-  const checkPage = (needed = 10) => {
-    if (y + needed > 285) { doc.addPage(); y = margin; drawPageBg(); }
-  };
-
-  const drawPageBg = () => {
-    doc.setFillColor(15, 13, 20);
-    doc.rect(0, 0, 210, 297, 'F');
-  };
-
-  drawPageBg();
-
-  // Header
-  doc.setFillColor(180, 126, 255, 30);
-  doc.rect(0, 0, 210, 40, 'F');
-
-  addText('✦ Antônia Fit', 22, 'bold', [180, 126, 255]);
-  doc.text('✦ Antônia Fit', margin, y + 10);
-
-  addText(w.nome_plano || 'Meu Treino Personalizado', 14, 'normal', [240, 234, 248]);
-  doc.text(w.nome_plano || 'Meu Treino Personalizado', margin, y + 20);
-
-  addText(`Gerado em ${formatDate(new Date().toISOString())}`, 9, 'normal', [107, 96, 128]);
-  doc.text(`Gerado em ${formatDate(new Date().toISOString())}`, margin, y + 28);
-
-  y = 50;
-
-  // Summary
   if (state.rawSummary) {
-    checkPage(20);
-    addText('Análise da IA', 11, 'bold', [180, 126, 255]);
-    doc.text('Análise da IA', margin, y);
-    y += 7;
-
-    const summaryLines = doc.splitTextToSize(
-      state.rawSummary.replace(/<[^>]*>/g, '').substring(0, 500) + '...',
-      contentW
-    );
-    addText('', 9, 'normal', [169, 156, 192]);
-    doc.text(summaryLines.slice(0, 6), margin, y);
-    y += summaryLines.slice(0, 6).length * 5 + 8;
+    doc.setFontSize(10); doc.setFont('helvetica','bold'); doc.setTextColor(180,126,255);
+    doc.text('Análise personalizada', margin, y); y += 6;
+    doc.setFontSize(8); doc.setFont('helvetica','normal'); doc.setTextColor(169,156,192);
+    const lines = doc.splitTextToSize(state.rawSummary.replace(/<[^>]*>/g,'').substring(0,400), contentW);
+    doc.text(lines.slice(0,5), margin, y); y += lines.slice(0,5).length * 4.5 + 6;
   }
 
-  // Workout days
-  (w.dias || []).forEach((dia, di) => {
-    checkPage(20);
+  (w.dias||[]).forEach(dia => {
+    if (y > 265) { doc.addPage(); y = 15; drawBg(); }
+    doc.setFillColor(37,32,54); doc.roundedRect(margin, y-2, contentW, 11, 2, 2, 'F');
+    doc.setFontSize(10); doc.setFont('helvetica','bold'); doc.setTextColor(180,126,255);
+    doc.text(`${dia.dia} — ${dia.titulo}`, margin+3, y+6); y += 14;
 
-    // Day header
-    doc.setFillColor(37, 32, 54);
-    doc.roundedRect(margin, y - 2, contentW, 12, 3, 3, 'F');
-
-    addText(`${dia.dia} — ${dia.titulo}`, 11, 'bold', [180, 126, 255]);
-    doc.text(`${dia.dia} — ${dia.titulo}`, margin + 3, y + 7);
-    y += 16;
-
-    (dia.secoes || []).forEach(secao => {
-      if (!secao.exercicios || secao.exercicios.length === 0) return;
-
-      checkPage(10);
-      addText(secao.nome.toUpperCase(), 8, 'bold', [107, 96, 128]);
-      doc.text(secao.nome.toUpperCase(), margin, y);
-      y += 6;
-
+    (dia.secoes||[]).forEach(secao => {
+      if (!secao.exercicios?.length) return;
+      doc.setFontSize(7); doc.setFont('helvetica','bold'); doc.setTextColor(107,96,128);
+      doc.text(secao.nome.toUpperCase(), margin, y); y += 5;
       secao.exercicios.forEach(ex => {
-        checkPage(14);
-
-        addText(ex.nome, 10, 'bold', [240, 234, 248]);
+        if (y > 275) { doc.addPage(); y = 15; drawBg(); }
+        doc.setFontSize(9); doc.setFont('helvetica','bold'); doc.setTextColor(240,234,248);
         doc.text(ex.nome, margin, y);
-
-        const info = `${ex.series} × ${ex.repeticoes}  |  Descanso: ${ex.descanso}  |  ${ex.musculo || ''}`;
-        addText(info, 8, 'normal', [169, 156, 192]);
-        doc.text(info, margin, y + 5);
-
+        doc.setFontSize(7.5); doc.setFont('helvetica','normal'); doc.setTextColor(169,156,192);
+        doc.text(`${ex.series} × ${ex.repeticoes}  |  Descanso: ${ex.descanso}  |  ${ex.musculo||''}`, margin, y+4.5);
         if (ex.dica) {
-          const dicaLines = doc.splitTextToSize(`💡 ${ex.dica}`, contentW - 5);
-          addText('', 8, 'italic', [130, 110, 170]);
-          doc.text(dicaLines, margin + 2, y + 10);
-          y += dicaLines.length * 4 + 14;
-        } else {
-          y += 13;
-        }
+          const dl = doc.splitTextToSize(`💡 ${ex.dica}`, contentW-4);
+          doc.setFontSize(7); doc.setTextColor(130,110,170);
+          doc.text(dl, margin+2, y+9); y += dl.length*3.5 + 12;
+        } else { y += 11; }
       });
-      y += 3;
+      y += 2;
     });
-    y += 5;
+    y += 4;
   });
 
-  // Footer
-  doc.setPage(doc.getNumberOfPages());
-  checkPage(15);
-  addText('Feito com carinho especialmente para a Antônia 💜', 8, 'italic', [107, 96, 128]);
-  doc.text('Feito com carinho especialmente para a Antônia 💜', margin, 285);
-
-  doc.save(`AntoniaFit_${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.pdf`);
-  showToast('PDF salvo com sucesso! 📄');
+  doc.setFontSize(7); doc.setTextColor(107,96,128);
+  doc.text('Feito com carinho especialmente para a Antônia 💜', margin, 290);
+  doc.save(`AntoniaFit_${new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')}.pdf`);
+  showToast('PDF salvo! 📄');
 }
 
-// ─── UI HELPERS ───────────────────────────────────────────
+// ─── UI ───────────────────────────────────────────────────
 function showMenu() { document.getElementById('side-menu').classList.add('open'); }
 function hideMenu() { document.getElementById('side-menu').classList.remove('open'); }
-
 function switchTab(el, tabId) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
   el.classList.add('active');
   document.getElementById(tabId).classList.add('active');
 }
-
-function showApiKeyModal() {
-  document.getElementById('api-key-input').value = getApiKey();
-  openModal('modal-apikey');
+function switchToTab(tabId) {
+  goTo('screen-workout');
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    const tabs = ['tab-treinos','tab-resumo','tab-progresso'];
+    b.classList.toggle('active', tabs[i] === tabId);
+  });
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.toggle('active', t.id === tabId));
 }
-
-function saveApiKey() {
-  const key = document.getElementById('api-key-input').value.trim();
-  if (!key) { showToast('Digite uma chave válida'); return; }
-  localStorage.setItem('antoniafit_apikey', key);
-  document.getElementById('welcome-hint').style.display = 'none';
-  closeModal('modal-apikey');
-  showToast('Chave salva! Vamos montar seu treino ✦');
-  // If on welcome screen, go to setup
-  if (document.getElementById('screen-welcome').classList.contains('active')) {
-    setTimeout(() => goTo('screen-setup'), 400);
-  }
-}
-
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-
 function clearData() { openModal('modal-confirm'); }
 function confirmClear() {
-  localStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem('antoniafit_apikey');
-  state = { profile: null, workout: null, rawSummary: '', history: [], createdAt: null };
+  localStorage.removeItem(CONFIG.STORAGE_KEY);
+  state = { profile:null, workout:null, rawSummary:'', history:[], createdAt:null };
   closeModal('modal-confirm');
+  document.getElementById('btn-load-existing').style.display='none';
   goTo('screen-welcome');
-  document.getElementById('btn-load-existing').style.display = 'none';
 }
 
-let toastTimeout;
+let _toast;
 function showToast(msg) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => el.classList.remove('show'), 3000);
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(_toast); _toast = setTimeout(() => el.classList.remove('show'), 3200);
 }
-
-function formatDate(iso) {
-  if (!iso) return '';
-  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
-}
+function formatDate(iso) { return iso ? new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'}) : ''; }

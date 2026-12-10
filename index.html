@@ -2,8 +2,10 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Antônia Fit ✦</title>
+  <meta name="description" content="Seu treino foi feito para você. Ninguém mais." />
+  <meta name="theme-color" content="#0f0d14" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
@@ -11,7 +13,7 @@
 </head>
 <body>
 
-  <!-- TELA DE BOAS-VINDAS -->
+  <!-- ══ TELA DE BOAS-VINDAS ══════════════════════════ -->
   <div id="screen-welcome" class="screen active">
     <div class="welcome-bg">
       <div class="orb orb1"></div>
@@ -24,11 +26,10 @@
       <p class="welcome-sub">Seu treino foi feito para você.<br>Ninguém mais.</p>
       <button class="btn-primary" onclick="handleStart()">Começar meu treino →</button>
       <button class="btn-ghost" onclick="loadExisting()" id="btn-load-existing" style="display:none">Continuar de onde parei</button>
-      <p class="welcome-hint" id="welcome-hint" style="display:none">🔑 Lembre de configurar sua chave de IA no menu</p>
     </div>
   </div>
 
-  <!-- TELA DE SETUP -->
+  <!-- ══ TELA DE SETUP ════════════════════════════════ -->
   <div id="screen-setup" class="screen">
     <div class="setup-header">
       <button class="btn-back" onclick="goTo('screen-welcome')">← Voltar</button>
@@ -44,7 +45,7 @@
         <span class="step" data-step="3">3</span>
       </div>
 
-      <!-- Step 1 -->
+      <!-- Step 1: Objetivo -->
       <div class="form-step active" id="step-1">
         <h2>Vamos te conhecer</h2>
         <p class="step-desc">Quanto mais você conta, mais personalizado fica.</p>
@@ -52,48 +53,12 @@
         <div class="field-group">
           <label>Qual é o seu objetivo principal?</label>
           <div class="radio-cards">
-            <label class="radio-card">
-              <input type="radio" name="objetivo" value="emagrecimento" />
-              <div class="card-inner">
-                <span class="card-icon">🔥</span>
-                <span>Emagrecer</span>
-              </div>
-            </label>
-            <label class="radio-card">
-              <input type="radio" name="objetivo" value="hipertrofia" />
-              <div class="card-inner">
-                <span class="card-icon">💪</span>
-                <span>Ganhar músculo</span>
-              </div>
-            </label>
-            <label class="radio-card">
-              <input type="radio" name="objetivo" value="definicao" />
-              <div class="card-inner">
-                <span class="card-icon">✨</span>
-                <span>Definição</span>
-              </div>
-            </label>
-            <label class="radio-card">
-              <input type="radio" name="objetivo" value="condicionamento" />
-              <div class="card-inner">
-                <span class="card-icon">⚡</span>
-                <span>Condicionamento</span>
-              </div>
-            </label>
-            <label class="radio-card">
-              <input type="radio" name="objetivo" value="saude" />
-              <div class="card-inner">
-                <span class="card-icon">🌿</span>
-                <span>Saúde geral</span>
-              </div>
-            </label>
-            <label class="radio-card">
-              <input type="radio" name="objetivo" value="gluteo" />
-              <div class="card-inner">
-                <span class="card-icon">🍑</span>
-                <span>Glúteo & Pernas</span>
-              </div>
-            </label>
+            <label class="radio-card"><input type="radio" name="objetivo" value="emagrecimento" /><div class="card-inner"><span class="card-icon">🔥</span><span>Emagrecer</span></div></label>
+            <label class="radio-card"><input type="radio" name="objetivo" value="hipertrofia" /><div class="card-inner"><span class="card-icon">💪</span><span>Ganhar músculo</span></div></label>
+            <label class="radio-card"><input type="radio" name="objetivo" value="definicao" /><div class="card-inner"><span class="card-icon">✨</span><span>Definição</span></div></label>
+            <label class="radio-card"><input type="radio" name="objetivo" value="condicionamento" /><div class="card-inner"><span class="card-icon">⚡</span><span>Condicionamento</span></div></label>
+            <label class="radio-card"><input type="radio" name="objetivo" value="saude" /><div class="card-inner"><span class="card-icon">🌿</span><span>Saúde geral</span></div></label>
+            <label class="radio-card"><input type="radio" name="objetivo" value="gluteo" /><div class="card-inner"><span class="card-icon">🍑</span><span>Glúteo & Pernas</span></div></label>
           </div>
         </div>
 
@@ -109,7 +74,7 @@
         <button class="btn-primary" onclick="nextStep(2)">Próximo →</button>
       </div>
 
-      <!-- Step 2 -->
+      <!-- Step 2: Rotina -->
       <div class="form-step" id="step-2">
         <h2>Sua rotina</h2>
         <p class="step-desc">Como é a sua semana?</p>
@@ -146,9 +111,9 @@
         </div>
       </div>
 
-      <!-- Step 3 -->
+      <!-- Step 3: Detalhes -->
       <div class="form-step" id="step-3">
-        <h2>Um pouco mais sobre você</h2>
+        <h2>Últimos detalhes</h2>
         <p class="step-desc">Opcional, mas faz muita diferença!</p>
 
         <div class="field-group">
@@ -162,60 +127,59 @@
         </div>
 
         <div class="field-group">
-          <label>Algum treino anterior que quer melhorar?</label>
-          <textarea name="treino_anterior" id="treino-anterior" placeholder="Cole aqui o seu treino anterior (opcional). A IA vai analisar e evoluir ele para você..." rows="5"></textarea>
+          <label>Algum treino anterior que quer melhorar? <span style="color:var(--text3)">(opcional)</span></label>
+          <textarea name="treino_anterior" placeholder="Cole aqui seu treino anterior. A IA vai analisar e evoluir ele para você..." rows="4"></textarea>
         </div>
 
         <div class="field-group">
-          <label>Mais algum detalhe? (opcional)</label>
-          <textarea name="detalhes" placeholder="Qualquer coisa que achar importante contar..." rows="3"></textarea>
+          <label>Mais algum detalhe? <span style="color:var(--text3)">(opcional)</span></label>
+          <textarea name="detalhes" placeholder="Qualquer coisa que achar importante..." rows="2"></textarea>
         </div>
 
         <div class="btn-row">
           <button class="btn-ghost" onclick="prevStep(2)">← Voltar</button>
-          <button class="btn-primary btn-generate" onclick="generateWorkout()" id="btn-generate">
-            <span class="btn-label">Gerar meu treino ✦</span>
+          <button class="btn-primary" onclick="generateWorkout()" id="btn-generate">
+            Gerar meu treino ✦
           </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- TELA DE LOADING / GERAÇÃO -->
+  <!-- ══ LOADING ══════════════════════════════════════ -->
   <div id="screen-loading" class="screen">
     <div class="loading-content">
       <div class="loading-orbs">
-        <div class="lorb"></div>
-        <div class="lorb"></div>
-        <div class="lorb"></div>
+        <div class="lorb"></div><div class="lorb"></div><div class="lorb"></div>
       </div>
       <h2 id="loading-msg">Montando seu treino...</h2>
       <p id="loading-sub">A IA está analisando tudo que você contou</p>
     </div>
   </div>
 
-  <!-- TELA PRINCIPAL: TREINOS -->
+  <!-- ══ TELA PRINCIPAL ═══════════════════════════════ -->
   <div id="screen-workout" class="screen">
+
     <header class="app-header">
       <div class="header-left">
         <span class="app-logo">✦</span>
         <span class="app-title">Antônia Fit</span>
       </div>
       <div class="header-right">
-        <button class="icon-btn" onclick="showMenu()" title="Menu">☰</button>
+        <button class="icon-btn" onclick="showMenu()">☰</button>
       </div>
     </header>
 
     <div class="workout-hero">
-      <p class="hero-greeting" id="hero-greeting">Seu treino está pronto, Antônia ✨</p>
+      <p class="hero-greeting">Seu treino está pronto, Antônia ✨</p>
       <h2 class="hero-plan-name" id="hero-plan-name">Plano Personalizado</h2>
       <div class="hero-tags" id="hero-tags"></div>
     </div>
 
     <div class="tab-nav">
-      <button class="tab-btn active" data-tab="treinos" onclick="switchTab(this, 'tab-treinos')">Treinos</button>
-      <button class="tab-btn" data-tab="resumo" onclick="switchTab(this, 'tab-resumo')">Resumo da IA</button>
-      <button class="tab-btn" data-tab="progresso" onclick="switchTab(this, 'tab-progresso')">Progresso</button>
+      <button class="tab-btn active" onclick="switchTab(this,'tab-treinos')">Treinos</button>
+      <button class="tab-btn" onclick="switchTab(this,'tab-resumo')">Análise da IA</button>
+      <button class="tab-btn" onclick="switchTab(this,'tab-progresso')">Progresso</button>
     </div>
 
     <!-- Tab: Treinos -->
@@ -224,10 +188,10 @@
       <div class="exercises-container" id="exercises-container"></div>
     </div>
 
-    <!-- Tab: Resumo da IA -->
+    <!-- Tab: Resumo -->
     <div id="tab-resumo" class="tab-content">
-      <div class="ai-summary-card" id="ai-summary-card">
-        <div class="ai-badge">✦ Análise da IA</div>
+      <div class="ai-summary-card">
+        <div class="ai-badge">✦ Feito para você</div>
         <div id="ai-summary-text"></div>
       </div>
     </div>
@@ -236,34 +200,32 @@
     <div id="tab-progresso" class="tab-content">
       <div class="progress-section">
         <h3>Meu progresso</h3>
-        <div class="progress-stats" id="progress-stats">
+        <div class="progress-stats">
           <div class="stat-card">
             <span class="stat-num" id="stat-semanas">0</span>
-            <span class="stat-label">Semanas de treino</span>
+            <span class="stat-label">Semanas treinando</span>
           </div>
           <div class="stat-card">
             <span class="stat-num" id="stat-geracoes">1</span>
             <span class="stat-label">Versões do treino</span>
           </div>
         </div>
-
-        <div class="evolution-log" id="evolution-log">
+        <div class="evolution-log">
           <h4>Histórico de evoluções</h4>
           <div id="log-entries"></div>
         </div>
-
-        <button class="btn-outline" onclick="startNewGeneration()">🔄 Evoluir meu treino</button>
+        <button class="btn-outline" onclick="startNewGeneration()">🔄 Quero evoluir meu treino</button>
       </div>
     </div>
 
     <!-- FABs -->
     <div class="fab-group">
       <button class="fab fab-pdf" onclick="generatePDF()" title="Salvar PDF">📄</button>
-      <button class="fab fab-main" onclick="startNewGeneration()" title="Atualizar treino">✦</button>
+      <button class="fab fab-main" onclick="startNewGeneration()" title="Novo treino">✦</button>
     </div>
   </div>
 
-  <!-- MENU LATERAL -->
+  <!-- ══ MENU LATERAL ══════════════════════════════════ -->
   <div id="side-menu" class="side-menu">
     <div class="menu-backdrop" onclick="hideMenu()"></div>
     <div class="menu-panel">
@@ -272,37 +234,21 @@
         <button onclick="hideMenu()">✕</button>
       </div>
       <nav class="menu-nav">
-        <a onclick="showApiKeyModal(); hideMenu()">🔑 Configurar chave de IA</a>
         <a onclick="startNewGeneration(); hideMenu()">🔄 Novo treino / Evoluir</a>
         <a onclick="generatePDF(); hideMenu()">📄 Exportar PDF</a>
+        <a onclick="switchToTab('tab-progresso'); hideMenu()">📈 Ver progresso</a>
         <a onclick="clearData()" class="danger">🗑️ Apagar tudo</a>
       </nav>
       <div class="menu-footer">Feito com carinho para a Antônia 💜</div>
     </div>
   </div>
 
-  <!-- MODAL: API KEY -->
-  <div id="modal-apikey" class="modal">
-    <div class="modal-backdrop" onclick="closeModal('modal-apikey')"></div>
-    <div class="modal-box">
-      <button class="modal-close" onclick="closeModal('modal-apikey')">✕</button>
-      <h3>Chave da IA (Anthropic)</h3>
-      <p>Para gerar treinos com IA, você precisa de uma chave API da Anthropic. Ela fica salva só no seu celular.</p>
-      <a href="https://console.anthropic.com/" target="_blank" class="link-external">Obter chave gratuita →</a>
-      <div class="field-group">
-        <input type="password" id="api-key-input" placeholder="sk-ant-..." />
-      </div>
-      <button class="btn-primary" onclick="saveApiKey()">Salvar chave</button>
-      <p class="note">A chave não sai do seu celular. Nunca é enviada para outros servidores.</p>
-    </div>
-  </div>
-
-  <!-- MODAL: CONFIRM CLEAR -->
+  <!-- ══ MODAL CONFIRMAR APAGAR ════════════════════════ -->
   <div id="modal-confirm" class="modal">
     <div class="modal-backdrop" onclick="closeModal('modal-confirm')"></div>
     <div class="modal-box">
       <h3>Apagar tudo?</h3>
-      <p>Isso vai remover todos os seus treinos e configurações. Essa ação não pode ser desfeita.</p>
+      <p>Isso vai remover todos os seus treinos. Essa ação não pode ser desfeita — salve o PDF antes!</p>
       <div class="btn-row">
         <button class="btn-ghost" onclick="closeModal('modal-confirm')">Cancelar</button>
         <button class="btn-danger" onclick="confirmClear()">Sim, apagar</button>
@@ -310,7 +256,7 @@
     </div>
   </div>
 
-  <!-- TOAST -->
+  <!-- ══ TOAST ═════════════════════════════════════════ -->
   <div id="toast" class="toast"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
