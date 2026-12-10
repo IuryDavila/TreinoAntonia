@@ -7,7 +7,7 @@
 // ══ CONFIGURAÇÃO — só você mexe aqui ══════════════════════
 const CONFIG = {
   // Depois de criar o Worker, cole a URL aqui:
-  WORKER_URL: 'https://antonia-fit.SEU-USUARIO.workers.dev',
+  WORKER_URL: 'https://antonia-fit.idprplaneta.workers.dev/',
 
   // Mensagem neutra mostrada à Antônia quando a IA falha
   FALLBACK_MSG_USER: 'Seu treino foi preparado com carinho ✦',
