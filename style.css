@@ -676,3 +676,46 @@ body {
   .setup-body { max-width: 480px; margin: 0 auto; }
   .welcome-content { max-width: 400px; margin: 0 auto; }
 }
+
+
+/* ─── BARRA DE PROGRESSO (carregamento) ──────────────── */
+.progress-wrap { width: min(320px, 80vw); }
+.progress-track {
+  height: 10px; border-radius: 50px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.progress-fill {
+  height: 100%; width: 0%; border-radius: 50px;
+  background: linear-gradient(90deg, var(--accent), var(--pink));
+  transition: width 0.35s ease;
+}
+.progress-pct { margin-top: 0.5rem; font-size: 0.8rem; color: var(--text3); font-variant-numeric: tabular-nums; }
+.loading-caption { color: var(--text2); font-size: 0.95rem; max-width: 300px; line-height: 1.5; }
+
+/* ─── O QUE MUDOU ────────────────────────────────────── */
+.tab-btn[hidden] { display: none; }
+#evolucao-content { display: flex; flex-direction: column; gap: 0.6rem; }
+.evo-head {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 1.1rem; margin-bottom: 0.4rem;
+}
+.evo-count { font-family: var(--font-head); font-size: 1.25rem; color: var(--text); margin-bottom: 0.4rem; }
+.evo-resumo { font-size: 0.88rem; line-height: 1.6; color: var(--text2); }
+.evo-item {
+  background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--text3);
+  border-radius: var(--radius-sm); padding: 0.8rem 0.9rem; display: flex; flex-direction: column; gap: 0.3rem;
+}
+.evo-novo { border-left-color: #5fd68a; }
+.evo-ajustado { border-left-color: var(--accent); }
+.evo-removido { border-left-color: var(--pink); }
+.evo-top { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.evo-chip {
+  font-size: 0.7rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 50px;
+  background: var(--accent-soft); color: var(--accent); white-space: nowrap;
+}
+.evo-novo .evo-chip { background: rgba(95,214,138,.15); color: #5fd68a; }
+.evo-removido .evo-chip { background: var(--pink-soft); color: var(--pink); }
+.evo-mantido .evo-chip { background: rgba(169,156,192,.12); color: var(--text2); }
+.evo-name { font-weight: 600; font-size: 0.92rem; }
+.evo-diff { font-size: 0.82rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+.evo-why { font-size: 0.8rem; color: var(--text3); line-height: 1.45; }

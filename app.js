@@ -13,7 +13,7 @@ const CONFIG = {
   FALLBACK_MSG_USER: 'Seu treino foi preparado com carinho ✦',
 
   // Versão (aparece no painel admin: confirma qual app.js está rodando)
-  VERSION: 'v3',
+  VERSION: 'v4',
 
   // Nome do app no localStorage
   STORAGE_KEY: 'antoniafit_v2',
@@ -304,19 +304,12 @@ async function generateWorkout() {
   state.profile = profile;
   goTo('screen-loading');
 
-  const loadingMsgs = [
-    ['Analisando seu perfil...', 'A IA está te conhecendo melhor'],
-    ['Montando seus exercícios...', 'Escolhendo os melhores pra você'],
-    ['Quase lá...', 'Finalizando seu plano personalizado'],
-  ];
-  let msgIdx = 0;
-  setLoadingMsg(...loadingMsgs[0]);
-  const msgInterval = setInterval(() => {
-    msgIdx = Math.min(msgIdx + 1, loadingMsgs.length - 1);
-    setLoadingMsg(...loadingMsgs[msgIdx]);
-  }, 2500);
+  const progress = startProgress();
 
-  const isUpdate = !!(state.workout || profile.treino_anterior);
+  const prevWorkout = state.workout;
+  const importedText = profile.treino_anterior;
+  const isUpdate = !!(prevWorkout || importedText);
+  let evolucao = null;
   let workoutData = null;
   let summaryText = '';
   let usedFallback = false;
@@ -324,7 +317,7 @@ async function generateWorkout() {
   try {
     const prompt = buildPrompt(profile, isUpdate);
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 50000);
+    const timer = setTimeout(() => ctrl.abort(), 110000);
     const response = await fetch(CONFIG.WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -345,6 +338,8 @@ async function generateWorkout() {
     if (!jsonMatch) throw new Error('parse');
 
     workoutData = JSON.parse(jsonMatch[1]);
+    evolucao = normalizeEvolucao(workoutData.evolucao);
+    delete workoutData.evolucao;
     summaryText = text.replace(/```json[\s\S]*?```/, '').replace(/\{[\s\S]*\}/, '').trim();
 
   } catch (err) {
@@ -358,27 +353,126 @@ async function generateWorkout() {
     usedFallback = true;
   }
 
-  clearInterval(msgInterval);
+  // "O que mudou": só existe quando havia um treino anterior (importado ou o último gerado)
+  if (isUpdate) {
+    if (!evolucao && prevWorkout && !importedText) evolucao = diffPlans(prevWorkout, workoutData);
+    if (evolucao) evolucao.origem = importedText ? 'importado' : 'anterior';
+  }
+  await progress.done();
 
   state.workout = workoutData;
+  state.evolucao = evolucao || null;
   state.rawSummary = summaryText;
   state.createdAt = state.createdAt || new Date().toISOString();
   state.history.push({
     date: new Date().toISOString(),
     versao: state.history.length + 1,
-    descricao: usedFallback
+    descricao: (usedFallback
       ? 'Treino preparado com base no seu perfil'
-      : (isUpdate ? 'Treino evoluído pela IA' : 'Primeiro treino gerado pela IA'),
+      : (isUpdate ? 'Treino evoluído pela IA' : 'Primeiro treino gerado pela IA'))
+      + (evolucao ? ' · ' + contarMudancas(evolucao) : ''),
   });
   saveState();
   renderWorkout();
-  goTo('screen-workout');
+  switchToTab(evolucao ? 'tab-evolucao' : 'tab-treinos');
   if (usedFallback) showToast(CONFIG.FALLBACK_MSG_USER);
 }
 
-function setLoadingMsg(title, sub) {
-  document.getElementById('loading-msg').textContent = title;
-  document.getElementById('loading-sub').textContent = sub;
+// ─── BARRA DE PROGRESSO ───────────────────────────────────
+// Não dá pra saber o tempo exato da IA: a barra sobe rápido no começo, desacelera
+// perto de ~92% e só chega a 100% quando o treino realmente fica pronto.
+function startProgress() {
+  const fill = document.getElementById('progress-fill');
+  const pct = document.getElementById('progress-pct');
+  const track = document.getElementById('progress-track');
+  const t0 = Date.now();
+  const paint = v => {
+    const n = Math.round(v);
+    fill.style.width = n + '%'; pct.textContent = n + '%'; track.setAttribute('aria-valuenow', n);
+  };
+  paint(0);
+  const tick = setInterval(() => paint(92 * (1 - Math.exp(-((Date.now() - t0) / 1000) / 14))), 250);
+  return { done: () => new Promise(res => { clearInterval(tick); paint(100); setTimeout(res, 500); }) };
+}
+
+// ─── "O QUE MUDOU" ────────────────────────────────────────
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function norm(v) {
+  return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function normalizeEvolucao(ev) {
+  if (!ev || !Array.isArray(ev.mudancas)) return null;
+  const alias = { novo: 'novo', nova: 'novo', adicionado: 'novo', removido: 'removido', saiu: 'removido', retirado: 'removido',
+    ajustado: 'ajustado', alterado: 'ajustado', trocado: 'ajustado', progressao: 'ajustado', mantido: 'mantido', igual: 'mantido' };
+  const cut = (v, n) => String(v ?? '').slice(0, n);
+  const mudancas = ev.mudancas.slice(0, 14).map(m => ({
+    tipo: alias[norm(m && m.tipo)] || 'ajustado',
+    exercicio: cut(m && m.exercicio, 90), antes: cut(m && m.antes, 60),
+    depois: cut(m && m.depois, 60), motivo: cut(m && m.motivo, 160),
+  })).filter(m => m.exercicio);
+  return mudancas.length ? { resumo: cut(ev.resumo, 400), mudancas } : null;
+}
+function listaExercicios(plan) {
+  const mapa = new Map();
+  ((plan && plan.dias) || []).forEach(d => (d.secoes || []).forEach(sec => (sec.exercicios || []).forEach(ex => {
+    const k = norm(ex.nome);
+    if (k && !mapa.has(k)) mapa.set(k, { nome: ex.nome, cfg: ((ex.series || '') + ' × ' + (ex.repeticoes || '')).trim() });
+  })));
+  return mapa;
+}
+// Comparação feita no próprio celular (usada quando o treino anterior é um plano salvo)
+function diffPlans(prev, next) {
+  const a = listaExercicios(prev), b = listaExercicios(next);
+  const mud = []; let iguais = 0;
+  b.forEach((v, k) => {
+    if (!a.has(k)) mud.push({ tipo: 'novo', exercicio: v.nome, antes: '—', depois: v.cfg, motivo: '' });
+    else if (a.get(k).cfg !== v.cfg) mud.push({ tipo: 'ajustado', exercicio: v.nome, antes: a.get(k).cfg, depois: v.cfg, motivo: '' });
+    else iguais++;
+  });
+  a.forEach((v, k) => { if (!b.has(k)) mud.push({ tipo: 'removido', exercicio: v.nome, antes: v.cfg, depois: '—', motivo: '' }); });
+  if (iguais) mud.push({ tipo: 'mantido', exercicio: iguais + (iguais === 1 ? ' exercício continua igual' : ' exercícios continuam iguais'), antes: '', depois: '', motivo: '' });
+  return mud.length ? { resumo: 'Comparação entre o seu treino anterior e o novo.', mudancas: mud.slice(0, 30) } : null;
+}
+function contarMudancas(ev) {
+  const c = t => ev.mudancas.filter(m => m.tipo === t).length;
+  const partes = [];
+  if (c('novo')) partes.push(c('novo') + (c('novo') === 1 ? ' novo' : ' novos'));
+  if (c('ajustado')) partes.push(c('ajustado') + (c('ajustado') === 1 ? ' ajustado' : ' ajustados'));
+  if (c('removido')) partes.push(c('removido') + (c('removido') === 1 ? ' saiu' : ' saíram'));
+  return partes.join(' · ') || 'sem mudanças';
+}
+const EVO_TIPOS = { novo: ['➕', 'Novo'], ajustado: ['🔄', 'Ajustado'], removido: ['➖', 'Saiu'], mantido: ['✓', 'Mantido'] };
+function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+
+function renderEvolucao() {
+  const ev = state.evolucao;
+  const btn = document.getElementById('tab-btn-evolucao');
+  const box = document.getElementById('evolucao-content');
+  box.innerHTML = '';
+  if (!ev || !ev.mudancas || !ev.mudancas.length) { btn.hidden = true; return; }
+  btn.hidden = false;
+
+  const head = mk('div', 'evo-head');
+  head.appendChild(mk('div', 'ai-badge', '✦ ' + (ev.origem === 'importado' ? 'Comparado ao treino que você importou' : 'Comparado ao seu treino anterior')));
+  head.appendChild(mk('p', 'evo-count', contarMudancas(ev)));
+  if (ev.resumo) head.appendChild(mk('p', 'evo-resumo', ev.resumo));
+  box.appendChild(head);
+
+  ['novo', 'ajustado', 'removido', 'mantido'].forEach(tipo => {
+    ev.mudancas.filter(m => m.tipo === tipo).forEach(m => {
+      const item = mk('div', 'evo-item evo-' + tipo);
+      const top = mk('div', 'evo-top');
+      top.appendChild(mk('span', 'evo-chip', EVO_TIPOS[tipo][0] + ' ' + EVO_TIPOS[tipo][1]));
+      top.appendChild(mk('span', 'evo-name', m.exercicio));
+      item.appendChild(top);
+      if (m.antes || m.depois) item.appendChild(mk('div', 'evo-diff', (m.antes || '—') + '  →  ' + (m.depois || '—')));
+      if (m.motivo) item.appendChild(mk('div', 'evo-why', m.motivo));
+      box.appendChild(item);
+    });
+  });
 }
 
 // ─── PROMPT ───────────────────────────────────────────────
@@ -407,10 +501,12 @@ RESPOSTA:
 2. Depois o JSON completo:
 
 \`\`\`json
-{"nome_plano":"...","tags":["..."],"resumo":"...","dias":[{"dia":"...","titulo":"...","secoes":[{"nome":"Aquecimento","exercicios":[{"nome":"...","series":"...","repeticoes":"...","descanso":"...","musculo":"...","dica":"..."}]}]}]}
+{"nome_plano":"...","tags":["..."],"resumo":"...","dias":[{"dia":"...","titulo":"...","secoes":[{"nome":"Aquecimento","exercicios":[{"nome":"...","series":"...","repeticoes":"...","descanso":"...","musculo":"...","dica":"..."}]}]}]${isUpdate ? ',"evolucao":{"resumo":"...","mudancas":[{"tipo":"novo|removido|ajustado|mantido","exercicio":"...","antes":"...","depois":"...","motivo":"..."}]}' : ''}}
 \`\`\`
 
-Crie exatamente ${p.dias} dias de treino.`;
+Crie exatamente ${p.dias} dias de treino. O JSON deve ser compacto (sem indentação).${isUpdate ? `
+
+Em "evolucao", compare o treino NOVO com o ANTERIOR (se o anterior for texto livre, interprete-o). "resumo" = 2-3 frases sobre o que melhorou e por quê. "mudancas" = no máximo 12 itens, os mais relevantes; "antes" e "depois" no formato "3x12 · 40kg" (use "—" quando não existir). Agrupe tudo que ficou igual em UM único item do tipo "mantido". Seja honesta: se algo não mudou, não invente mudança.` : ''}`;
 }
 
 // ─── RENDER ───────────────────────────────────────────────
@@ -445,6 +541,7 @@ function renderWorkout() {
     dayTabsEl.appendChild(btn);
   });
   renderDay(0);
+  renderEvolucao();
 
   const semanas = state.createdAt ? Math.max(1, Math.floor((Date.now() - new Date(state.createdAt)) / 604800000)) : 0;
   document.getElementById('stat-semanas').textContent = semanas;
@@ -483,7 +580,7 @@ function renderDay(index) {
     secao.exercicios.forEach(ex => {
       const card = document.createElement('div');
       card.className = 'exercise-card';
-      card.innerHTML = `<div class="ex-header"><span class="ex-name">${ex.nome}</span><span class="ex-muscle">${ex.musculo||''}</span></div><div class="ex-sets">${ex.series} × ${ex.repeticoes} · descanso: ${ex.descanso}</div>${ex.dica ? `<div class="ex-tip">💡 ${ex.dica}</div>` : ''}`;
+      card.innerHTML = `<div class="ex-header"><span class="ex-name">${esc(ex.nome)}</span><span class="ex-muscle">${esc(ex.musculo)}</span></div><div class="ex-sets">${esc(ex.series)} × ${esc(ex.repeticoes)} · descanso: ${esc(ex.descanso)}</div>${ex.dica ? `<div class="ex-tip">💡 ${esc(ex.dica)}</div>` : ''}`;
       container.appendChild(card);
     });
   });
@@ -581,8 +678,7 @@ function switchTab(el, tabId) {
 function switchToTab(tabId) {
   goTo('screen-workout');
   document.querySelectorAll('.tab-btn').forEach((b,i) => {
-    const tabs = ['tab-treinos','tab-resumo','tab-progresso'];
-    b.classList.toggle('active', tabs[i] === tabId);
+    b.classList.toggle('active', b.dataset.tab === tabId);
   });
   document.querySelectorAll('.tab-content').forEach(t => t.classList.toggle('active', t.id === tabId));
 }

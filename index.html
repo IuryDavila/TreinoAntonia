@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
 
@@ -152,8 +152,14 @@
       <div class="loading-orbs">
         <div class="lorb"></div><div class="lorb"></div><div class="lorb"></div>
       </div>
-      <h2 id="loading-msg">Montando seu treino...</h2>
-      <p id="loading-sub">A IA está analisando tudo que você contou</p>
+      <h2 id="loading-msg">Montando seu treino</h2>
+      <div class="progress-wrap">
+        <div class="progress-track" id="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="progress-pct" id="progress-pct">0%</div>
+      </div>
+      <p class="loading-caption">A IA que Iury configurou pra você está montando o treino</p>
     </div>
   </div>
 
@@ -177,15 +183,21 @@
     </div>
 
     <div class="tab-nav">
-      <button class="tab-btn active" onclick="switchTab(this,'tab-treinos')">Treinos</button>
-      <button class="tab-btn" onclick="switchTab(this,'tab-resumo')">Análise da IA</button>
-      <button class="tab-btn" onclick="switchTab(this,'tab-progresso')">Progresso</button>
+      <button class="tab-btn active" data-tab="tab-treinos" onclick="switchTab(this,'tab-treinos')">Treinos</button>
+      <button class="tab-btn" id="tab-btn-evolucao" data-tab="tab-evolucao" onclick="switchTab(this,'tab-evolucao')" hidden>O que mudou</button>
+      <button class="tab-btn" data-tab="tab-resumo" onclick="switchTab(this,'tab-resumo')">Análise da IA</button>
+      <button class="tab-btn" data-tab="tab-progresso" onclick="switchTab(this,'tab-progresso')">Progresso</button>
     </div>
 
     <!-- Tab: Treinos -->
     <div id="tab-treinos" class="tab-content active">
       <div class="day-tabs" id="day-tabs"></div>
       <div class="exercises-container" id="exercises-container"></div>
+    </div>
+
+    <!-- Tab: O que mudou -->
+    <div id="tab-evolucao" class="tab-content">
+      <div id="evolucao-content"></div>
     </div>
 
     <!-- Tab: Resumo -->
@@ -260,6 +272,6 @@
   <div id="toast" class="toast"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
