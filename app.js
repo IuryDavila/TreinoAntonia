@@ -12,6 +12,9 @@ const CONFIG = {
   // Mensagem neutra mostrada à Antônia quando a IA falha
   FALLBACK_MSG_USER: 'Seu treino foi preparado com carinho ✦',
 
+  // Versão (aparece no painel admin: confirma qual app.js está rodando)
+  VERSION: 'v3',
+
   // Nome do app no localStorage
   STORAGE_KEY: 'antoniafit_v2',
 };
@@ -238,7 +241,27 @@ function loadState() { try { const r = localStorage.getItem(CONFIG.STORAGE_KEY);
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
   if (state.workout) document.getElementById('btn-load-existing').style.display = 'block';
+  // Avisa o Worker (1x por sessão) que o site abriu: confirma que o app.js novo está rodando
+  try {
+    if (!sessionStorage.getItem('af_open')) {
+      sessionStorage.setItem('af_open', '1');
+      report('app_open', navigator.userAgent.slice(0, 80));
+    }
+  } catch (e) {}
 });
+
+// Envia eventos silenciosos ao Worker (nunca quebra o app)
+function report(event, detail) {
+  try {
+    fetch(CONFIG.WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event, detail: String(detail || ''), version: CONFIG.VERSION }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch (e) {}
+}
+const DEBUG = /[?&]debug=1/.test(location.search);
 
 // ─── NAVIGATION ───────────────────────────────────────────
 function goTo(id) {
@@ -305,7 +328,10 @@ async function generateWorkout() {
     const response = await fetch(CONFIG.WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: prompt }],
+        meta: { objetivo: profile.objetivo, nivel: profile.nivel, dias: profile.dias, evolucao: isUpdate },
+      }),
       signal: ctrl.signal,
     }).finally(() => clearTimeout(timer));
 
@@ -324,6 +350,9 @@ async function generateWorkout() {
   } catch (err) {
     // Fallback silencioso — Antônia não sabe de nada
     console.warn('[AntoniaFit] Usando fallback:', err.message);
+    // 'fallback' = o Worker respondeu e já registrou. Qualquer outro motivo = falha antes/depois dele.
+    if (err.message !== 'fallback') report('client_error', (err.name || 'Error') + ': ' + err.message);
+    if (DEBUG) alert('DEBUG: caiu no fallback. Motivo: ' + (err.name || '') + ' ' + err.message);
     workoutData = selectFallback(profile);
     summaryText = '';
     usedFallback = true;

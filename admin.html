@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Painel · Antônia Fit</title>
+  <style>
+    :root { --bg:#0f0d14; --surface:#1f1a2e; --border:rgba(180,150,255,.15); --accent:#b47eff; --pink:#ff7ec4;
+            --text:#f0eaf8; --text2:#a99cc0; --ok:#5fd68a; --warn:#ffb84d; --bad:#ff6b6b; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); padding:1rem; max-width:900px; margin:0 auto; }
+    h1 { font-size:1.2rem; margin:.5rem 0 1rem; color:var(--accent); }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:1rem; margin-bottom:1rem; }
+    input { width:100%; padding:.8rem; border-radius:10px; border:1.5px solid var(--border); background:#17141f; color:var(--text); font-size:1rem; margin-bottom:.7rem; }
+    input:focus { outline:none; border-color:var(--accent); }
+    button { padding:.65rem 1rem; border-radius:50px; border:none; background:linear-gradient(135deg,var(--accent),var(--pink)); color:#fff; font-weight:600; cursor:pointer; font-size:.9rem; }
+    button.ghost { background:transparent; border:1.5px solid var(--border); color:var(--text2); }
+    button:disabled { opacity:.5; cursor:wait; }
+    .row { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1rem; }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:.6rem; margin-bottom:1rem; }
+    .stat { background:#17141f; border:1px solid var(--border); border-radius:10px; padding:.7rem; text-align:center; }
+    .stat b { display:block; font-size:1.6rem; color:var(--accent); }
+    .stat span { font-size:.72rem; color:var(--text2); }
+    .msg { padding:.7rem .9rem; border-radius:10px; font-size:.88rem; margin-bottom:.7rem; line-height:1.5; }
+    .msg.ok { background:rgba(95,214,138,.12); color:var(--ok); }
+    .msg.warn { background:rgba(255,184,77,.12); color:var(--warn); }
+    .msg.bad { background:rgba(255,107,107,.12); color:var(--bad); }
+    .tablewrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:.8rem; }
+    th, td { text-align:left; padding:.55rem .5rem; border-bottom:1px solid var(--border); vertical-align:top; }
+    th { color:var(--text2); font-weight:500; white-space:nowrap; }
+    .tag { display:inline-block; padding:.15rem .55rem; border-radius:50px; font-size:.72rem; white-space:nowrap; }
+    .tag.ia { background:rgba(95,214,138,.15); color:var(--ok); }
+    .tag.fallback { background:rgba(255,184,77,.15); color:var(--warn); }
+    .tag.err { background:rgba(255,107,107,.15); color:var(--bad); }
+    .tag.info { background:rgba(180,126,255,.15); color:var(--accent); }
+    .detail { color:var(--text2); word-break:break-word; max-width:320px; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+  <h1>✦ Painel · Antônia Fit</h1>
+
+  <!-- LOGIN -->
+  <div id="login" class="card">
+    <input type="password" id="pw" placeholder="Senha do painel" autocomplete="current-password" />
+    <button id="btn-login" onclick="entrar()">Entrar</button>
+    <div id="login-msg" class="msg bad hidden" style="margin-top:.7rem"></div>
+  </div>
+
+  <!-- PAINEL -->
+  <div id="panel" class="hidden">
+    <div id="alerts"></div>
+
+    <div class="row">
+      <button onclick="carregar()" id="btn-refresh">↻ Atualizar</button>
+      <button class="ghost" onclick="testarIA()" id="btn-test">🧪 Testar IA agora</button>
+      <button class="ghost" onclick="limpar()">🗑️ Limpar histórico</button>
+      <button class="ghost" onclick="sair()">Sair</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="s-ia">0</b><span>Treinos pela IA (24h)</span></div>
+      <div class="stat"><b id="s-fb">0</b><span>Treinos pré-salvos (24h)</span></div>
+      <div class="stat"><b id="s-open">0</b><span>Aberturas do site (24h)</span></div>
+      <div class="stat"><b id="s-err">0</b><span>Erros no celular (24h)</span></div>
+    </div>
+
+    <div class="card">
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Quando</th><th>O que</th><th>Resultado</th><th>Detalhes</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p id="empty" class="msg warn hidden" style="margin-top:.8rem">Nenhum registro ainda.</p>
+    </div>
+  </div>
+
+<script>
+  // ▼▼ Cole aqui a URL do seu Worker (a mesma do app.js) ▼▼
+  const WORKER_URL = 'https://antonia-fit.idprplaneta.workers.dev/';
+  // ▲▲ ----------------------------------------------- ▲▲
+
+  let senha = ''; // fica só na memória da página (some ao fechar/recarregar)
+
+  async function api(action) {
+    const res = await fetch(WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, password: senha }),
+    });
+    const data = await res.json().catch(() => ({ error: 'Resposta inválida do Worker (HTTP ' + res.status + ')' }));
+    if (!res.ok && !data.error) data.error = 'HTTP ' + res.status;
+    return data;
+  }
+
+  async function entrar() {
+    senha = document.getElementById('pw').value;
+    const m = document.getElementById('login-msg');
+    m.classList.add('hidden');
+    if (!senha) return;
+    const btn = document.getElementById('btn-login'); btn.disabled = true;
+    try {
+      const d = await api('admin_logs');
+      if (d.error) { m.textContent = d.error; m.classList.remove('hidden'); senha = ''; return; }
+      document.getElementById('login').classList.add('hidden');
+      document.getElementById('panel').classList.remove('hidden');
+      render(d);
+    } catch (e) {
+      m.textContent = 'Não consegui falar com o Worker: ' + e.message; m.classList.remove('hidden');
+    } finally { btn.disabled = false; }
+  }
+  document.getElementById('pw').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+
+  async function carregar() {
+    const b = document.getElementById('btn-refresh'); b.disabled = true;
+    try { const d = await api('admin_logs'); if (d.error) return alertas([[ 'bad', d.error ]]); render(d); }
+    catch (e) { alertas([['bad', 'Falha ao atualizar: ' + e.message]]); }
+    finally { b.disabled = false; }
+  }
+
+  async function testarIA() {
+    const b = document.getElementById('btn-test'); b.disabled = true; b.textContent = 'Testando...';
+    try {
+      const d = await api('admin_test');
+      if (d.error) alertas([['bad', d.error]]);
+      else if (d.ok) alertas([['ok', '✅ Gemini respondeu (' + d.model + ', ' + d.ms + ' ms). A chave e o modelo estão funcionando.']]);
+      else alertas([['bad', '❌ Gemini falhou: ' + d.error + (d.status === 429 ? ' — limite gratuito atingido.' : '')]]);
+      await carregar_silencioso();
+    } catch (e) { alertas([['bad', 'Falha no teste: ' + e.message]]); }
+    finally { b.disabled = false; b.textContent = '🧪 Testar IA agora'; }
+  }
+  async function carregar_silencioso() { const d = await api('admin_logs'); if (!d.error) renderLista(d); }
+
+  async function limpar() {
+    if (!confirm('Apagar todo o histórico de chamadas?')) return;
+    await api('admin_clear'); carregar();
+  }
+  function sair() { senha = ''; location.reload(); }
+
+  function alertas(lista) {
+    const box = document.getElementById('alerts'); box.innerHTML = '';
+    lista.forEach(([tipo, texto]) => { const d = document.createElement('div'); d.className = 'msg ' + tipo; d.textContent = texto; box.appendChild(d); });
+  }
+
+  function render(d) {
+    const avisos = [];
+    if (!d.kv) avisos.push(['bad', 'O KV "LOGS" não está ligado ao Worker, então nada é gravado. Veja o passo do KV no DEPLOY.md.']);
+    if (!d.gemini_key) avisos.push(['bad', 'A variável GEMINI_KEY não está configurada no Worker.']);
+    const logs = d.logs || [];
+    const dia = Date.now() - 86400000;
+    const rec = logs.filter(l => new Date(l.t).getTime() > dia);
+    if (d.kv && !rec.some(l => l.type === 'app_open'))
+      avisos.push(['warn', 'Nenhuma abertura do site nas últimas 24h. Se você já abriu o site, ele está usando um app.js antigo (cache) ou a URL do Worker no app.js está errada. Abra o site com ?debug=1 no final do endereço.']);
+    if (avisos.length === 0) avisos.push(['ok', 'Painel conectado ao Worker.']);
+    alertas(avisos);
+
+    set('s-ia', rec.filter(l => l.type === 'generate' && l.source === 'ia').length);
+    set('s-fb', rec.filter(l => l.type === 'generate' && l.source === 'fallback').length);
+    set('s-open', rec.filter(l => l.type === 'app_open').length);
+    set('s-err', rec.filter(l => l.type === 'client_error').length);
+    renderLista(d);
+  }
+  function set(id, v) { document.getElementById(id).textContent = v; }
+
+  function renderLista(d) {
+    const tb = document.getElementById('rows'); tb.innerHTML = '';
+    const logs = d.logs || [];
+    document.getElementById('empty').classList.toggle('hidden', logs.length > 0);
+    logs.forEach(l => {
+      const tr = document.createElement('tr');
+      const quando = new Date(l.t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      let oque = '', cls = 'info', res = '', det = l.detail || '';
+      if (l.type === 'generate') {
+        oque = 'Gerar treino' + (l.objetivo ? ' · ' + l.objetivo + (l.dias ? ' · ' + l.dias + 'd' : '') : '') + (l.evolucao ? ' (evolução)' : '');
+        if (l.source === 'ia') { cls = 'ia'; res = 'IA ✓'; det = [l.model, l.ms ? l.ms + ' ms' : ''].filter(Boolean).join(' · '); }
+        else { cls = 'fallback'; res = 'Pré-salvo'; det = (l.status ? 'HTTP ' + l.status + ' · ' : '') + det; }
+      } else if (l.type === 'app_open') { oque = 'Site aberto'; res = 'Abriu'; det = (l.version ? l.version + ' · ' : '') + det; }
+      else if (l.type === 'client_error') { oque = 'Erro no celular'; cls = 'err'; res = 'Erro'; det = (l.version ? l.version + ' · ' : '') + det; }
+      else if (l.type === 'admin_test') { oque = 'Teste do painel'; cls = l.source === 'ia' ? 'ia' : 'fallback'; res = l.source === 'ia' ? 'IA ✓' : 'Falhou'; det = l.source === 'ia' ? (l.model || '') : det; }
+      else { oque = l.type; }
+      [quando, oque].forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
+      const tdR = document.createElement('td'); const tag = document.createElement('span'); tag.className = 'tag ' + cls; tag.textContent = res; tdR.appendChild(tag); tr.appendChild(tdR);
+      const tdD = document.createElement('td'); tdD.className = 'detail'; tdD.textContent = det; tr.appendChild(tdD);
+      tb.appendChild(tr);
+    });
+  }
+</script>
+</body>
+</html>
